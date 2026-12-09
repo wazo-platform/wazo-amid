@@ -80,16 +80,8 @@ def _parse_msg_body(
     headers[first_header] = first_value
     for line in lines:
         header, value = _parse_line(line)
-        if header == CHAN_VARIABLE:
+        if header.endswith(CHAN_VARIABLE):
             variable, value = _parse_chan_variable(value)
-            chan_variables.setdefault(header, {})[variable] = value
-        elif header.endswith(CHAN_VARIABLE):
-            # Variables of another channel the event names (DestChanVariable, ...)
-            try:
-                variable, value = _parse_chan_variable(value)
-            except AMIParsingError:
-                logger.debug('skipping malformed %s: %r', header, value)
-                continue
             chan_variables.setdefault(header, {})[variable] = value
         else:
             headers[header] = value
