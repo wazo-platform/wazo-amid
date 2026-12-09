@@ -1,4 +1,4 @@
-# Copyright 2012-2025 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2012-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 import functools
 import logging
 from collections.abc import Callable
-from typing import Any, TypedDict
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +18,7 @@ class AMIParsingError(Exception):
     pass
 
 
-class ChanVariableDict(TypedDict):
-    ChanVariable: dict[str, str]
+CHAN_VARIABLE = 'ChanVariable'
 
 
 def parse_buffer(
@@ -57,7 +56,7 @@ def _parse_msg(
 
     try:
         first_header, first_value = _parse_line(lines.pop(0))
-        headers: dict[str, Any] = _parse_msg_body(lines, first_header, first_value)  # type: ignore
+        headers: dict[str, Any] = _parse_msg_body(lines, first_header, first_value)
     except AMIParsingError as e:
         raise AMIParsingError(f'unexpected data: {data!r}. Details: {e}')
 
@@ -74,21 +73,20 @@ def _parse_msg(
 
 def _parse_msg_body(
     lines: list[str], first_header: str, first_value: str
-) -> dict[str, str] | ChanVariableDict:
-    headers: dict[str, str] = {}
-    chan_variables: dict[str, str] = {}
+) -> dict[str, str | dict[str, str]]:
+    headers: dict[str, str | dict[str, str]] = {}
+    chan_variables: dict[str, dict[str, str]] = {}
 
     headers[first_header] = first_value
     for line in lines:
         header, value = _parse_line(line)
-        if header == 'ChanVariable':
+        if header.endswith(CHAN_VARIABLE):
             variable, value = _parse_chan_variable(value)
-            chan_variables[variable] = value
+            chan_variables.setdefault(header, {})[variable] = value
         else:
             headers[header] = value
 
-    if chan_variables:
-        headers['ChanVariable'] = chan_variables  # type: ignore
+    headers.update(chan_variables)
 
     return headers
 

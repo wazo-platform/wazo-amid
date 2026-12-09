@@ -1,4 +1,4 @@
-# Copyright 2012-2024 The Wazo Authors  (see the AUTHORS file)
+# Copyright 2012-2026 The Wazo Authors  (see the AUTHORS file)
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from __future__ import annotations
@@ -188,3 +188,72 @@ class TestParser(unittest.TestCase):
 
         assert_that(self.mock_event_callback.call_count, equal_to(1))
         assert_that(self.mock_response_callback.call_count, equal_to(0))
+
+    def test_given_event_with_prefixed_chan_variables_when_parse_buffer_then_each_prefix_is_parsed(
+        self,
+    ) -> None:
+        msg = textwrap.dedent(
+            '''\
+            Event: AttendedTransfer\r
+            Result: Success\r
+            OrigTransfererChanVariable: WAZO_CALL_RECORD_ACTIVE=1\r
+            OrigTransfererChanVariable: WAZO_USERUUID=user-a\r
+            SecondTransfererChanVariable: WAZO_CALL_RECORD_ACTIVE=1\r
+            SecondTransfererChanVariable: XIVO_ON_HOLD=1\r
+            TransfereeChanVariable: WAZO_CALL_RECORD_ACTIVE=\r
+            TransfereeChanVariable: WAZO_USERUUID=user-b\r
+            TransferTargetChanVariable: WAZO_CALL_RECORD_ACTIVE=\r
+            TransferTargetChanVariable: WAZO_USERUUID=\r
+            \r
+            '''
+        ).encode('utf-8')
+        expected_event = {
+            'Event': 'AttendedTransfer',
+            'Result': 'Success',
+            'OrigTransfererChanVariable': {
+                'WAZO_CALL_RECORD_ACTIVE': '1',
+                'WAZO_USERUUID': 'user-a',
+            },
+            'SecondTransfererChanVariable': {
+                'WAZO_CALL_RECORD_ACTIVE': '1',
+                'XIVO_ON_HOLD': '1',
+            },
+            'TransfereeChanVariable': {
+                'WAZO_CALL_RECORD_ACTIVE': '',
+                'WAZO_USERUUID': 'user-b',
+            },
+            'TransferTargetChanVariable': {
+                'WAZO_CALL_RECORD_ACTIVE': '',
+                'WAZO_USERUUID': '',
+            },
+        }
+
+        parse_buffer(msg, self.mock_event_callback, self.mock_response_callback)
+
+        self.mock_event_callback.assert_called_once_with(
+            'AttendedTransfer', None, expected_event
+        )
+
+    def test_given_event_with_prefixed_and_bare_chan_variables_when_parse_buffer_then_kept_apart(
+        self,
+    ) -> None:
+        msg = textwrap.dedent(
+            '''\
+            Event: DialBegin\r
+            ChanVariable: FOO=own\r
+            DestChanVariable: FOO=dest\r
+            DestChanVariable: BAR=with=equals\r
+            \r
+            '''
+        ).encode('utf-8')
+        expected_event = {
+            'Event': 'DialBegin',
+            'ChanVariable': {'FOO': 'own'},
+            'DestChanVariable': {'FOO': 'dest', 'BAR': 'with=equals'},
+        }
+
+        parse_buffer(msg, self.mock_event_callback, self.mock_response_callback)
+
+        self.mock_event_callback.assert_called_once_with(
+            'DialBegin', None, expected_event
+        )
